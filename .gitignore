@@ -1,0 +1,28 @@
+# Python cache files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Project caches and downloaded datasets
+data/hf_cache/
+data/datasets/
+data/QMUL-SurvFace/
+
+# Large model weight files
+*.pt
+*.pth
+*.onnx
+*.pkl
+
+# Project outputs and logs
+output/
+*.log
+
+# IDE specific files
+.vscode/
+.idea/
+*.swp
+*.swo
