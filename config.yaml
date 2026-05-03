@@ -1,0 +1,82 @@
+# DualGuard Configuration File
+# All thresholds and parameters are defined here — never hardcoded in modules.
+# Refer to Section 5 of the DualGuard research specification.
+
+system:
+  camera_index: 0
+  video_path: null
+  output_dir: ./output
+  log_level: INFO
+  recognition_interval_frames: 10
+  fps_target: 15
+
+detection:
+  yolo_model: yolov8n.pt
+  confidence_threshold: 0.5
+  min_bbox_height_px: 40
+
+background_subtraction:
+  history: 500
+  var_threshold: 16
+  min_silhouette_area_px: 200
+  morph_kernel_size: 5
+
+zone_classifier:
+  fqs_zone1_threshold: 0.60
+  fqs_zone2_threshold: 0.20
+  bbh_zone1_threshold: 0.50
+  bbh_zone2_threshold: 0.20
+  sss_zone2_threshold: 0.40
+  sss_weights:
+    hull_convexity: 0.30
+    compactness: 0.30
+    head_separability: 0.20
+    leg_separation: 0.15
+    aspect_ratio: 0.05
+
+face_recognition:
+  model: buffalo_l
+  similarity_threshold: 0.50
+  gallery_path: ./data/galleries/face_gallery.pkl
+  min_face_px: 20
+
+super_resolution:
+  model: RealESRGAN_x4plus
+  upscale_factor: 4
+  min_frames_multiframe: 3
+  apply_below_fqs: 0.60
+
+gait_recognition:
+  gei_size: [128, 88]
+  pca_components: 128
+  similarity_threshold: 0.60
+  gallery_path: ./data/galleries/gait_gallery.pkl
+  min_sequence_frames: 15
+  target_sequence_frames: 30
+
+open_set:
+  face_alert_threshold: 0.50
+  gait_alert_threshold: 0.60
+  uncertain_band_width: 0.05
+  always_alert_when_uncertain: true
+
+czic:
+  agreement_threshold: 0.80
+  conflict_threshold: 0.40
+  log_window_seconds: 120
+  gallery_update_min_czic: 0.85
+  gallery_update_min_confidence: 0.70
+
+alert:
+  cooldown_seconds: 30
+  high_priority_no_cooldown: true
+  save_annotated_frames: true
+  webhook_url: null
+
+enrollment:
+  min_face_images: 10
+  min_gait_sequences: 3
+  face_intra_similarity_min: 0.70
+  silhouette_completeness_min: 0.15
+  walking_speed_min_px_per_frame: 5
+  passive_enrollment_enabled: true
