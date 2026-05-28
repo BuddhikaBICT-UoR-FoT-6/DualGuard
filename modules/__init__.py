@@ -16,6 +16,7 @@ from modules.background_subtractor import SilhouetteExtractor
 from modules.zone_classifier import ZoneClassifier
 from modules.face_recogniser import FaceRecogniser
 from modules.sr_enhancer import SREnhancer
+from modules.gait_recogniser import GaitRecogniser
 
 __all__ = [
     "PersonDetector",
@@ -24,5 +25,6 @@ __all__ = [
     "ZoneClassifier",
     "FaceRecogniser",
     "SREnhancer",
+    "GaitRecogniser",
 ]
 
