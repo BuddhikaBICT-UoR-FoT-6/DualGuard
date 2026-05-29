@@ -10,6 +10,11 @@ __pycache__/
 data/hf_cache/
 data/datasets/
 data/QMUL-SurvFace/
+data/DukeMTMC-VideoReID/
+data/BUAA-Duke-Gait/
+data/GaitDatasetA-silh/
+data/GaitDatasetB-silh/
+data/GaitDatasetC-silh/
 
 # Large model weight files
 *.pt
