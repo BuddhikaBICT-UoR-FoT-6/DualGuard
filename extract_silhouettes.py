@@ -233,6 +233,15 @@ def process_split(
                 continue
 
             output_tracklet = output_split / person_id / tracklet_dir.name
+            
+            # --- RESUME CHECK ---
+            if output_tracklet.exists():
+                existing_pngs = list(output_tracklet.glob("*.png"))
+                if len(existing_pngs) >= MIN_FRAMES_SAVED:
+                    stats["tracklets_processed"] += 1
+                    stats["frames_saved"] += len(existing_pngs)
+                    continue
+
             saved = process_tracklet(frame_paths, output_tracklet)
 
             if saved >= MIN_FRAMES_SAVED:
