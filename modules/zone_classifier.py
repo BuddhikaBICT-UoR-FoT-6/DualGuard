@@ -32,6 +32,8 @@ References:
 from __future__ import annotations
 
 import logging
+import pickle
+from pathlib import Path
 from typing import Dict, Any, Optional, Tuple
 
 import cv2
@@ -109,6 +111,17 @@ class ZoneClassifier:
             self.sss_weights = {k: sss_weights.get(k, default_weights[k]) for k in default_weights}
         else:
             self.sss_weights = default_weights
+
+        # Try to load learned SSS classifier
+        self._sss_clf = None
+        model_path = Path(__file__).resolve().parent.parent / "models" / "sss_classifier.pkl"
+        if model_path.exists():
+            try:
+                with open(model_path, "rb") as f:
+                    self._sss_clf = pickle.load(f)
+                logger.info("Loaded learned SSS classifier from %s", model_path.name)
+            except Exception as e:
+                logger.warning("Failed to load learned SSS classifier: %s", e)
 
         self._mtcnn = None
 
@@ -298,19 +311,30 @@ class ZoneClassifier:
         metric_5 = min((w / h) * 2.0, 1.0) if h > 0 else 0.0
 
         # Composite calculation
-        w_conv = self.sss_weights["hull_convexity"]
-        w_comp = self.sss_weights["compactness"]
-        w_head = self.sss_weights["head_separability"]
-        w_legs = self.sss_weights["leg_separation"]
-        w_aspect = self.sss_weights["aspect_ratio"]
-
-        sss = (
-            w_conv * metric_1
-            + w_comp * metric_2
-            + w_head * metric_3
-            + w_legs * metric_4
-            + w_aspect * metric_5
-        )
+        if self._sss_clf is not None:
+            # Learned classifier (predict probability of class 1 / Far)
+            features = np.array([[metric_1, metric_2, metric_3, metric_4, metric_5]])
+            # predict_proba returns [prob_class_0, prob_class_1]
+            try:
+                sss = float(self._sss_clf.predict_proba(features)[0][1])
+            except Exception as e:
+                logger.error("Error predicting SSS with classifier: %s", e)
+                sss = 0.0
+        else:
+            # Fallback to manual weights
+            w_conv = self.sss_weights["hull_convexity"]
+            w_comp = self.sss_weights["compactness"]
+            w_head = self.sss_weights["head_separability"]
+            w_legs = self.sss_weights["leg_separation"]
+            w_aspect = self.sss_weights["aspect_ratio"]
+    
+            sss = (
+                w_conv * metric_1
+                + w_comp * metric_2
+                + w_head * metric_3
+                + w_legs * metric_4
+                + w_aspect * metric_5
+            )
 
         return float(min(max(sss, 0.0), 1.0))
 
