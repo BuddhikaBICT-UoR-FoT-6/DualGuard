@@ -4,7 +4,7 @@
 
 system:
   camera_index: 0
-  video_path: null
+  video_path: "Video samples/ngôi nhà hài hước tập 5 🤭🤭#trending #camera #cameraquaylen #imoucamera.mp4"
   output_dir: ./output
   log_level: INFO
   recognition_interval_frames: 10
@@ -12,8 +12,8 @@ system:
 
 detection:
   yolo_model: yolov8n.pt
-  confidence_threshold: 0.5
-  min_bbox_height_px: 40
+  confidence_threshold: 0.25
+  min_bbox_height_px: 15
 
 background_subtraction:
   history: 500
@@ -22,10 +22,10 @@ background_subtraction:
   morph_kernel_size: 5
 
 zone_classifier:
-  fqs_zone1_threshold: 0.60
-  fqs_zone2_threshold: 0.20
-  bbh_zone1_threshold: 0.50
-  bbh_zone2_threshold: 0.20
+  fqs_zone1_threshold: 0.45
+  fqs_zone2_threshold: 0.15
+  bbh_zone1_threshold: 0.35
+  bbh_zone2_threshold: 0.10
   sss_zone2_threshold: 0.40
   sss_weights:
     hull_convexity: 0.30
@@ -80,3 +80,44 @@ enrollment:
   silhouette_completeness_min: 0.15
   walking_speed_min_px_per_frame: 5
   passive_enrollment_enabled: true
+
+sbca:
+  target_fsr: 0.05             # α — max false suppression rate
+  target_far: 0.15             # β — max false alert rate
+  min_frames: 10               # minimum frames before decision
+  max_frames: 150              # force decision after this many frames
+  calibration_path: ./data/sbca_likelihood_models.json
+  evidence_weights:
+    gait_similarity: 0.35
+    face_similarity: 0.50
+    sss_match: 0.10
+    fqs_trend: 0.05
+  likelihood_models:           # defaults, overridden by calibration
+    resident_gait_mean: 0.72
+    resident_gait_std: 0.08
+    unknown_gait_mean: 0.31
+    unknown_gait_std: 0.12
+    resident_face_mean: 0.81
+    resident_face_std: 0.07
+    unknown_face_mean: 0.28
+    unknown_face_std: 0.11
+    resident_sss_mean: 0.68
+    resident_sss_std: 0.10
+    unknown_sss_mean: 0.52
+    unknown_sss_std: 0.14
+
+sss_trajectory:
+  enabled: true
+  sigmoid_k: 0.15
+  sigmoid_midpoint_frame: 40
+  sss_far: 0.20
+  sss_near: 0.85
+  calibration_path: ./data/camera_calibration.json
+  anomaly_thresholds:
+    stationary_min_frames: 30
+    stationary_sss_variance: 0.05
+    erratic_std_threshold: 0.15
+    face_not_rising_fqs_max: 0.20
+    face_not_rising_min_frames: 15
+    sudden_drop_magnitude: 0.15
+    sudden_drop_window: 5
