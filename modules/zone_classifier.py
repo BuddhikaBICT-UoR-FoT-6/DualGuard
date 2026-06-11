@@ -374,12 +374,13 @@ class ZoneClassifier:
         bbh = self.compute_bbh(bbox_height_px, frame_height)
         sss = self.compute_sss(silhouette_mask) if silhouette_mask is not None else 0.0
 
+        face_h_px = face_crop.shape[0] if face_crop is not None else 0
+
         # Zone Classification Rules
-        if fqs > self.fqs_zone1_threshold and bbh > self.bbh_zone1_threshold:
+        # Zone 1 requires the face to be absolutely large enough (>45px) to not need Super-Resolution
+        if face_h_px >= 45 and (fqs > self.fqs_zone1_threshold or (fqs > self.fqs_zone2_threshold and bbh > self.bbh_zone1_threshold)):
             zone = 1
-        elif fqs > self.fqs_zone2_threshold and (
-            bbh > self.bbh_zone2_threshold or sss > self.sss_zone2_threshold
-        ):
+        elif fqs > self.fqs_zone2_threshold or bbh > self.bbh_zone2_threshold or sss > self.sss_zone2_threshold:
             zone = 2
         else:
             zone = 3
