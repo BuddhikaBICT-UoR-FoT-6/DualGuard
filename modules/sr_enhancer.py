@@ -193,6 +193,7 @@ class SREnhancer:
             self.device = device
 
         self._model: Optional[nn.Module] = None
+        self._model_failed: bool = False  # set True if weights load fails; triggers bicubic fallback
 
         logger.info(
             "SREnhancer initialised | model=%s | apply_below_fqs=%.2f | "
@@ -204,7 +205,18 @@ class SREnhancer:
         )
 
     def _download_weights(self) -> None:
-        """Download pre-trained Real-ESRGAN weights if they do not exist locally."""
+        """Download pre-trained Real-ESRGAN weights if they do not exist locally.
+        
+        Also removes corrupted partial files (< 50 MB) before re-downloading.
+        """
+        MIN_VALID_BYTES = 50 * 1024 * 1024  # 67 MB expected; reject anything < 50 MB
+        if self.weights_path.exists() and self.weights_path.stat().st_size < MIN_VALID_BYTES:
+            logger.warning(
+                "Corrupted/partial weights file detected (%d bytes). Removing and re-downloading.",
+                self.weights_path.stat().st_size,
+            )
+            self.weights_path.unlink()
+
         if not self.weights_path.exists():
             self.weights_path.parent.mkdir(parents=True, exist_ok=True)
             logger.info("Downloading Real-ESRGAN weights to %s...", self.weights_path)
@@ -216,32 +228,83 @@ class SREnhancer:
                 logger.error("Failed to download Real-ESRGAN weights: %s", e)
                 raise RuntimeError("Failed to retrieve weights for SREnhancer.") from e
 
-    def _get_model(self) -> nn.Module:
-        """Lazy-load the PyTorch RRDBNet model and load the pre-trained weights."""
-        if self._model is None:
-            # Ensure the weights are available locally
-            self._download_weights()
+    @staticmethod
+    def _remap_state_dict(state_dict: dict) -> dict:
+        """Remap official Real-ESRGAN checkpoint keys to match the RRDBNet class attribute names.
 
+        The official checkpoint uses:
+            body.X.rdb1/rdb2/rdb3  →  RRDB_trunk.X.RDB1/RDB2/RDB3
+            conv_body               →  trunk_conv
+            conv_up1 / conv_up2     →  upconv1 / upconv2
+            conv_hr                 →  HRconv
+
+        This remapping allows strict loading without altering the architecture.
+        """
+        key_map = {
+            "conv_body": "trunk_conv",
+            "conv_up1": "upconv1",
+            "conv_up2": "upconv2",
+            "conv_hr": "HRconv",
+        }
+        new_sd = {}
+        for k, v in state_dict.items():
+            new_k = k
+            # body.X.rdbY  →  RRDB_trunk.X.RDBY
+            if new_k.startswith("body."):
+                parts = new_k.split(".")
+                # parts: ['body', 'X', 'rdbY', ...]
+                if len(parts) >= 3 and parts[2].startswith("rdb"):
+                    parts[0] = "RRDB_trunk"
+                    parts[2] = parts[2].upper()  # rdb1 → RDB1
+                    new_k = ".".join(parts)
+            # apply flat key remaps
+            for old, new in key_map.items():
+                if new_k == old or new_k.startswith(old + "."):
+                    new_k = new + new_k[len(old):]
+                    break
+            new_sd[new_k] = v
+        return new_sd
+
+    def _get_model(self) -> Optional[nn.Module]:
+        """Lazy-load the PyTorch RRDBNet model and load the pre-trained weights.
+        
+        Returns None if the model cannot be loaded (triggers bicubic fallback).
+        """
+        if self._model_failed:
+            return None
+
+        if self._model is None:
             try:
+                # Ensure the weights are available locally
+                self._download_weights()
+
                 # Instantiate RRDBNet for RealESRGAN_x4plus: 3 channels, 64 features, 23 blocks
                 model = RRDBNet(in_nc=3, out_nc=3, nf=64, nb=23, gc=32)
                 
                 # Load state dict
-                state_dict = torch.load(self.weights_path, map_location=self.device)
+                state_dict = torch.load(self.weights_path, map_location=self.device,
+                                        weights_only=True)
                 
                 # Official checkpoints often wrap parameters under 'params' or 'params_ema'
                 if "params_ema" in state_dict:
                     state_dict = state_dict["params_ema"]
                 elif "params" in state_dict:
                     state_dict = state_dict["params"]
-                    
+
+                # Remap checkpoint key names to match RRDBNet class attributes
+                state_dict = self._remap_state_dict(state_dict)
+
                 model.load_state_dict(state_dict, strict=True)
                 model.eval().to(self.device)
                 self._model = model
                 logger.info("Real-ESRGAN model loaded successfully on %s", self.device)
             except Exception as e:
-                logger.error("Error loading Real-ESRGAN model: %s", e)
-                raise RuntimeError("Failed to load model architecture/weights.") from e
+                logger.error(
+                    "Failed to load Real-ESRGAN model: %s. "
+                    "Super-resolution disabled — falling back to bicubic upscaling.", e
+                )
+                self._model_failed = True
+                return None
                 
         return self._model
 
@@ -284,8 +347,16 @@ class SREnhancer:
                 interpolation=cv2.INTER_CUBIC,
             )
 
-        # Apply deep super-resolution
+        # Apply deep super-resolution (falls back to bicubic if model unavailable)
         model = self._get_model()
+
+        if model is None:
+            # Model failed to load — use bicubic as graceful degradation
+            return cv2.resize(
+                face_crop,
+                (w * self.upscale_factor, h * self.upscale_factor),
+                interpolation=cv2.INTER_CUBIC,
+            )
 
         # Preprocessing: convert BGR to RGB, normalize to [0, 1], and transpose to (1, C, H, W)
         img_rgb = cv2.cvtColor(face_crop, cv2.COLOR_BGR2RGB)
