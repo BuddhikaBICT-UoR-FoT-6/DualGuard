@@ -73,18 +73,37 @@ class FaceRecogniser:
         self.min_face_px = min_face_px
         
         self._app = None
+        self._app_failed: bool = False  # set True if model load fails; returns 'unknown' silently
         self.gallery: Dict[str, List[np.ndarray]] = {}
 
         # Proactively load the gallery if it exists on disk
         self.load_gallery()
 
-    def _get_app(self) -> Any:
-        """Lazy-load the InsightFace FaceAnalysis application on first inference."""
+    def _get_app(self) -> Optional[Any]:
+        """Lazy-load the InsightFace FaceAnalysis application on first inference.
+        
+        Returns None if the model cannot be loaded (triggers 'unknown' fallback).
+        """
+        if self._app_failed:
+            return None
         if self._app is None:
             try:
                 from insightface.app import FaceAnalysis
-                # buffalo_l includes detection and recognition.
-                # To minimize footprint, we only load what is needed.
+                import shutil
+
+                # Clean up any corrupted buffalo_l extraction directory before loading
+                import os
+                buffalo_dir = Path(os.path.expanduser("~")) / ".insightface" / "models" / self.model_name
+                if buffalo_dir.exists():
+                    # Check for presence of key model files; if missing, wipe and let InsightFace re-download
+                    expected_files = ["w600k_r50.onnx", "det_10g.onnx"]
+                    if not all((buffalo_dir / f).exists() for f in expected_files):
+                        logger.warning(
+                            "Incomplete InsightFace model directory detected at %s. "
+                            "Removing for clean re-download.", buffalo_dir
+                        )
+                        shutil.rmtree(str(buffalo_dir), ignore_errors=True)
+
                 app = FaceAnalysis(
                     name=self.model_name,
                     allowed_modules=["detection", "recognition"],
@@ -95,10 +114,12 @@ class FaceRecogniser:
                 self._app = app
                 logger.info("InsightFace FaceAnalysis app loaded: %s", self.model_name)
             except Exception as e:
-                logger.error("Failed to load InsightFace: %s", e)
-                raise ImportError(
-                    "insightface is required: pip install insightface"
-                ) from e
+                logger.error(
+                    "Failed to load InsightFace: %s. "
+                    "Face recognition disabled — all faces will return 'unknown'.", e
+                )
+                self._app_failed = True
+                return None
         return self._app
 
     def load_gallery(self) -> None:
@@ -184,6 +205,9 @@ class FaceRecogniser:
             return None
 
         app = self._get_app()
+        if app is None:
+            return None  # model unavailable — graceful degradation
+
         try:
             # Get detections and embeddings from the face crop
             faces = app.get(face_crop)
