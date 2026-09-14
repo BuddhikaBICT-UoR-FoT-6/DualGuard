@@ -29,6 +29,7 @@ from modules.open_set import AlertManager, OpenSetRecognizer
 from modules.gallery_updater import GalleryUpdater
 from modules.sbca import SequentialBiometricConfidenceAccumulator
 from modules.sss_trajectory import SSSTrajectoryAnomalyDetector
+from modules.night_vision import NightVisionEnhancer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -204,6 +205,7 @@ def main():
     updater         = GalleryUpdater(config, face_rec, gait_rec)
     sbca_engine     = SequentialBiometricConfidenceAccumulator(config)
     traj_detector   = SSSTrajectoryAnomalyDetector(config)
+    night_vision    = NightVisionEnhancer.from_config(config)
 
     # ── 2. One-time model warm-up ────────────────────────────────────────────
     module_status = warmup_models(face_rec, sr_enhancer)
@@ -274,6 +276,13 @@ def main():
             frame_count = 0
             continue
 
+        # Night Vision pre-processing — runs BEFORE detection so all
+        # downstream modules benefit from the enhanced frame.
+        if config.get("night_vision", {}).get("enabled", True):
+            frame, night_active = night_vision.process(frame)
+        else:
+            night_active = False
+
         frame_h, frame_w = frame.shape[:2]
 
         # FPS tracking
@@ -304,15 +313,21 @@ def main():
                 bin_silh = bg_subtractor.extract(frame, bbox=[x1, y1, x2, y2])
                 if bin_silh is None:
                     bin_silh = np.zeros((y2 - y1, x2 - x1), dtype=np.uint8)
-
                 track_silhouettes[det.track_id].append(bin_silh)
                 if len(track_silhouettes[det.track_id]) > max_frames_gait:
                     track_silhouettes[det.track_id].pop(0)
 
-                # Zone classification
+                # Zone classification (FQS offset applied in night mode)
                 zone_info = zone_classifier.classify(
-                    person_crop, det.bbox_height_px, frame_h, bin_silh)
+                    person_crop   = person_crop,
+                    bbox_height_px= det.bbox_height_px,
+                    frame_height  = frame_h,
+                    silhouette_mask=bin_silh
+                )
                 zone = zone_info["zone"]
+                # Relax FQS in night mode so dim faces still reach Zone 1
+                if night_active:
+                    zone_info["fqs"] = min(1.0, zone_info["fqs"] + night_vision.fqs_offset)
                 fqs  = zone_info["fqs"]
                 sss  = zone_info["sss"]
 
@@ -378,9 +393,12 @@ def main():
                     # Update cache
                     cached_rec[det.track_id] = (face_scores, gait_scores, face_emb, reason_str)
 
-                # CZIC fusion
-                top_id, fused_score, _, is_conflict = czic.fuse_scores(
+                # CZIC fusion — dynamically weight face vs gait by zone quality
+                top_id, fused_score, all_fused, is_conflict = czic.fuse_scores(
                     face_scores, gait_scores, zone, fqs, sss)
+
+                if is_conflict:
+                    alert_log.append(f"[~] T#{det.track_id} CZIC Conflict: Face≠Gait")
 
                 # Trajectory anomaly detection
                 anomaly     = traj_detector.update(det.track_id, sss, fqs, zone, bin_silh)
@@ -396,10 +414,10 @@ def main():
                             details={"desc": anomaly.description, "track_id": det.track_id},
                             high_priority=True)
 
-                # SBCA
+                # SBCA — feed CZIC-fused score instead of raw per-modality max
                 evidence = {
                     "gait_similarity":    max(gait_scores.values()) if gait_scores else None,
-                    "face_similarity":    max(face_scores.values()) if face_scores else None,
+                    "face_similarity":    fused_score if (face_scores or gait_scores) else None,
                     "sss_value":          sss,
                     "fqs_value":          fqs,
                     "zone":               zone,
@@ -425,6 +443,24 @@ def main():
                             confidence=sbca_res.lambda_final)
                         alert_status = "RESIDENT"
                         lambda_val   = sbca_res.lambda_final
+                        
+                        # Phase 1: Passive Enrollment (Gallery Updater)
+                        # If the system is mathematically certain this is a resident, 
+                        # silently enroll their latest face and gait data into the permanent gallery.
+                        face_s = max(face_scores.values()) if face_scores else 0.0
+                        gait_s = max(gait_scores.values()) if gait_scores else 0.0
+                        seq = track_silhouettes[det.track_id]
+                        updated = updater.update_if_confident(
+                            top_id=sbca_res.candidate_resident,
+                            fused_score=fused_score,
+                            face_score=face_s,
+                            gait_score=gait_s,
+                            face_embedding=face_emb,
+                            gait_sequence=seq
+                        )
+                        if updated:
+                            alert_log.append(f"[*] Auto-enrolled new data for {sbca_res.candidate_resident}")
+
                 else:
                     active     = sbca_engine.get_all_active_tracks().get(det.track_id, {})
                     lambda_val = active.get("lambda", 0.0)
@@ -464,7 +500,7 @@ def main():
                 cv2.rectangle(frame, (x1, y1), (x2, y2), box_col, 2)
 
                 est_dist_m = 1.5 / max(det.bbox_height_px / frame_h, 0.01)
-                badge = f"Z{zone} (~{est_dist_m:.1f}m)"
+                badge = f"Z{zone} (~{est_dist_m:.1f}m) {'NV' if night_active else ''}"
                 (tw, th), _ = cv2.getTextSize(badge, FONT, 0.4, 1)
                 bx, by = x1, max(y1 - 20, 0)
                 cv2.rectangle(frame, (bx, by), (bx + tw + 6, by + th + 6), box_col, -1)
@@ -534,6 +570,19 @@ def main():
             cv2.putText(frame, "LIVE DECISION LOGIC:", (nx1 + 10, ny1 + 20), FONT, 0.45, (0, 255, 255), 1, cv2.LINE_AA)
             for i, line in enumerate(global_narrative):
                 cv2.putText(frame, line, (nx1 + 10, ny1 + 45 + (i * 20)), FONT, 0.45, (255, 255, 255), 1, cv2.LINE_AA)
+
+        # Night Vision active badge (top-right corner of video frame)
+        if night_active:
+            nv_label = "NIGHT VISION ACTIVE"
+            (nv_tw, nv_th), _ = cv2.getTextSize(nv_label, FONT, 0.48, 1)
+            nv_x = frame_w - nv_tw - 18
+            nv_y = 10
+            cv2.rectangle(frame, (nv_x - 6, nv_y), (frame_w - 8, nv_y + nv_th + 8),
+                          (90, 20, 140), -1)
+            cv2.rectangle(frame, (nv_x - 6, nv_y), (frame_w - 8, nv_y + nv_th + 8),
+                          (180, 60, 220), 1)
+            cv2.putText(frame, nv_label, (nv_x, nv_y + nv_th + 2),
+                        FONT, 0.48, (220, 180, 255), 1, cv2.LINE_AA)
 
         # Build combined display
         try:
