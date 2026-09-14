@@ -80,6 +80,7 @@ enrollment:
   silhouette_completeness_min: 0.15
   walking_speed_min_px_per_frame: 5
   passive_enrollment_enabled: true
+  max_templates_per_person: 50
 
 sbca:
   target_fsr: 0.05             # α — max false suppression rate
@@ -121,3 +122,13 @@ sss_trajectory:
     face_not_rising_min_frames: 15
     sudden_drop_magnitude: 0.15
     sudden_drop_window: 5
+
+night_vision:
+  enabled: true
+  brightness_threshold: 60.0   # mean L* luminance below which night mode fires
+  clahe_clip_limit: 3.0         # CLAHE contrast clip (higher = more aggressive)
+  clahe_tile_size: 8            # CLAHE tile grid size in pixels (NxN)
+  gamma: 0.55                   # gamma < 1.0 brightens the frame
+  denoise: false                # enable NlMeans denoising (slower, higher quality)
+  denoise_h: 10                 # NlMeans filter strength (luminance)
+  fqs_night_offset: 0.10        # FQS relaxation added in night mode
