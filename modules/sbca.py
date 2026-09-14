@@ -320,6 +320,72 @@ class SequentialBiometricConfidenceAccumulator:
     def fit_likelihood_models(self, calibration_data: List[Dict[str, Any]]):
         """
         Fit Gaussian parameters using MLE from real calibration data.
-        To be implemented in evaluate/calibrate scripts.
+
+        Parameters
+        ----------
+        calibration_data : list of dicts, each with keys:
+            - 'label'           : 'resident' or 'unknown'
+            - 'gait_similarity' : float or None
+            - 'face_similarity' : float or None
+            - 'sss_value'       : float
         """
-        pass
+        import numpy as np
+        import scipy.stats as sp_stats
+
+        res_gait, unk_gait = [], []
+        res_face, unk_face = [], []
+        res_sss,  unk_sss  = [], []
+
+        for entry in calibration_data:
+            label = entry.get("label", "unknown")
+            g = entry.get("gait_similarity")
+            f = entry.get("face_similarity")
+            s = entry.get("sss_value", 0.0)
+
+            if label == "resident":
+                if g is not None: res_gait.append(g)
+                if f is not None: res_face.append(f)
+                res_sss.append(s)
+            else:
+                if g is not None: unk_gait.append(g)
+                if f is not None: unk_face.append(f)
+                unk_sss.append(s)
+
+        def mle(samples, fallback_mean, fallback_std):
+            if len(samples) < 2:
+                return fallback_mean, fallback_std
+            mu, sigma = sp_stats.norm.fit(samples)
+            return float(mu), float(max(sigma, 0.01))
+
+        self.likelihood_models["resident_gait_mean"], self.likelihood_models["resident_gait_std"] = \
+            mle(res_gait, 0.72, 0.08)
+        self.likelihood_models["unknown_gait_mean"], self.likelihood_models["unknown_gait_std"] = \
+            mle(unk_gait, 0.31, 0.12)
+
+        self.likelihood_models["resident_face_mean"], self.likelihood_models["resident_face_std"] = \
+            mle(res_face, 0.81, 0.07)
+        self.likelihood_models["unknown_face_mean"], self.likelihood_models["unknown_face_std"] = \
+            mle(unk_face, 0.28, 0.11)
+
+        self.likelihood_models["resident_sss_mean"], self.likelihood_models["resident_sss_std"] = \
+            mle(res_sss, 0.68, 0.10)
+        self.likelihood_models["unknown_sss_mean"], self.likelihood_models["unknown_sss_std"] = \
+            mle(unk_sss, 0.52, 0.14)
+
+        # Recalculate thresholds after model update
+        self._calculate_thresholds()
+
+        logger.info(
+            "SBCA likelihood models fitted via MLE from %d resident / %d unknown samples.",
+            len(calibration_data) - sum(1 for e in calibration_data if e.get("label") != "resident"),
+            sum(1 for e in calibration_data if e.get("label") != "resident"),
+        )
+
+        # Persist to calibration file
+        import json
+        from pathlib import Path
+        calib_path = Path("data/sbca_likelihood_models.json")
+        calib_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(calib_path, "w") as fh:
+            json.dump(self.likelihood_models, fh, indent=4)
+        logger.info("Saved updated likelihood models to %s", calib_path)
