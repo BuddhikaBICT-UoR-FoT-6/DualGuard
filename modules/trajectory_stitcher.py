@@ -41,7 +41,8 @@ class SyntheticTrajectoryStitcher:
                 "gait_similarity": np.clip(gait_base_sim + np.random.normal(0, 0.02), 0, 1),
                 "fqs_value": np.random.normal(0.1, 0.05), # Face too far
                 "sss_value": sss_val,
-                "zone": 3
+                "zone": 3,
+                "candidate_resident": enrolled_gait_id,
             }
             yield evidence
             
@@ -56,7 +57,8 @@ class SyntheticTrajectoryStitcher:
                 "face_similarity": face_sim_z2,
                 "fqs_value": fqs_val, # Face obfuscated if evasive
                 "sss_value": 0.6,     # SSS remains high (body is close)
-                "zone": 2
+                "zone": 2,
+                "candidate_resident": enrolled_face_id,
             }
             yield evidence
             
@@ -71,6 +73,7 @@ class SyntheticTrajectoryStitcher:
                 "face_similarity": face_sim_z1,
                 "fqs_value": fqs_val, # Face obfuscated if evasive
                 "sss_value": 0.8,     # SSS very high
-                "zone": 1
+                "zone": 1,
+                "candidate_resident": enrolled_face_id,
             }
             yield evidence
