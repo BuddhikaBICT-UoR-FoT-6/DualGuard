@@ -169,7 +169,7 @@ def main():
     ]
     
     report_str = "\n".join(report)
-    with open(OUTPUT_REPORT, "w") as f:
+    with open(OUTPUT_REPORT, "w", encoding="utf-8") as f:
         f.write(report_str)
         
     logger.info(f"Saved calibration report to {OUTPUT_REPORT}")
