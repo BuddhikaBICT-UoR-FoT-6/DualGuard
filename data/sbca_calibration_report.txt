@@ -1,0 +1,24 @@
+==================================================
+      SBCA LIKELIHOOD CALIBRATION REPORT          
+==================================================
+
+1. GAIT SIMILARITY DISTRIBUTIONS
+   Resident: μ = 0.721, σ = 0.080
+   Unknown:  μ = 0.315, σ = 0.121
+
+2. FACE SIMILARITY DISTRIBUTIONS
+   Resident: μ = 0.811, σ = 0.068
+   Unknown:  μ = 0.278, σ = 0.110
+
+3. SSS (SHAPE SCORE) DISTRIBUTIONS
+   Resident: μ = 0.675, σ = 0.101
+   Unknown:  μ = 0.517, σ = 0.140
+
+4. EMPIRICAL OPTIMIZATION (Face as proxy)
+   Target FAR: 0.150
+   Actual FAR: 0.002
+   Actual FSR: 0.000
+
+Wald's SPRT Thresholds (A, B) will be calculated dynamically
+by the SBCA module using these updated distributions.
+==================================================
