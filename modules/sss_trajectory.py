@@ -248,6 +248,54 @@ class SSSTrajectoryAnomalyDetector:
     def calibrate(self, approach_sequences: List[List[float]]):
         """
         Fit sigmoid parameters from real approach sequences.
-        To be implemented using scipy.optimize.curve_fit.
+
+        Parameters
+        ----------
+        approach_sequences : list of lists
+            Each inner list is a time-series of SSS values from a single
+            resident approach event (Zone 3 → Zone 1).
         """
-        pass
+        import numpy as np
+        from scipy.optimize import curve_fit
+        import json
+        from pathlib import Path
+
+        def sigmoid(t, k, t_mid, sss_far, sss_near):
+            return sss_far + (sss_near - sss_far) / (1.0 + np.exp(-k * (t - t_mid)))
+
+        all_t, all_sss = [], []
+        for seq in approach_sequences:
+            for t, s in enumerate(seq):
+                all_t.append(float(t))
+                all_sss.append(float(s))
+
+        if len(all_t) < 4:
+            logger.warning("Not enough data to calibrate sigmoid. Keeping defaults.")
+            return
+
+        try:
+            p0 = [self.k, self.t_midpoint, self.sss_far, self.sss_near]
+            bounds = ([0.01, 1, 0.0, 0.3], [2.0, 200, 0.5, 1.0])
+            popt, _ = curve_fit(
+                sigmoid, all_t, all_sss,
+                p0=p0, bounds=bounds, maxfev=10000
+            )
+            self.k, self.t_midpoint, self.sss_far, self.sss_near = popt
+            logger.info(
+                "SSS sigmoid calibrated: k=%.3f, t_mid=%.1f, sss_far=%.3f, sss_near=%.3f",
+                self.k, self.t_midpoint, self.sss_far, self.sss_near
+            )
+
+            calib_path = Path("data/camera_calibration.json")
+            calib_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(calib_path, "w") as fh:
+                json.dump({
+                    "k": float(self.k),
+                    "t_midpoint": float(self.t_midpoint),
+                    "sss_far": float(self.sss_far),
+                    "sss_near": float(self.sss_near),
+                }, fh, indent=4)
+            logger.info("Saved SSS calibration to %s", calib_path)
+
+        except RuntimeError as exc:
+            logger.warning("Sigmoid curve_fit failed: %s. Keeping defaults.", exc)
