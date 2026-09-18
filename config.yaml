@@ -11,7 +11,7 @@ system:
   fps_target: 15
 
 detection:
-  yolo_model: yolov8n.pt
+  yolo_model: yolov8n-seg.pt
   confidence_threshold: 0.25
   min_bbox_height_px: 15
 
@@ -20,6 +20,10 @@ background_subtraction:
   var_threshold: 16
   min_silhouette_area_px: 200
   morph_kernel_size: 5
+
+occlusion:
+  max_aspect_ratio: 0.65
+  min_solidity: 0.45
 
 zone_classifier:
   fqs_zone1_threshold: 0.45
