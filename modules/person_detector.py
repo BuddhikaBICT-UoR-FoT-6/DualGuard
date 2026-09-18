@@ -66,6 +66,7 @@ class Detection:
     crop: np.ndarray
     bbox_height_px: int
     bbox_height_ratio: float
+    mask_crop: Optional[np.ndarray] = None
     track_id: Optional[int] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -214,10 +215,12 @@ class PersonDetector:
         detections: List[Detection] = []
         for result in results:
             boxes = result.boxes
+            masks = result.masks
             if boxes is None:
                 continue
-            for box in boxes:
-                det = self._parse_box(box, frame, frame_height, frame_width)
+            for i, box in enumerate(boxes):
+                mask_data = masks.data[i] if masks is not None else None
+                det = self._parse_box(box, mask_data, frame, frame_height, frame_width)
                 if det is not None:
                     detections.append(det)
 
@@ -316,6 +319,7 @@ class PersonDetector:
     def _parse_box(
         self,
         box,
+        mask_data,
         frame: np.ndarray,
         frame_height: int,
         frame_width: int,
@@ -372,6 +376,15 @@ class PersonDetector:
 
         confidence = float(box.conf[0].cpu().numpy())
         bbox_height_ratio = bbox_height_px / frame_height
+        
+        mask_crop = None
+        if mask_data is not None:
+            import cv2
+            m = mask_data.cpu().numpy()
+            if m.shape != (frame_height, frame_width):
+                m = cv2.resize(m, (frame_width, frame_height), interpolation=cv2.INTER_NEAREST)
+            mask_crop = m[y1:y2, x1:x2]
+            mask_crop = (mask_crop * 255).astype(np.uint8)
 
         return Detection(
             bbox=[x1, y1, x2, y2],
@@ -379,6 +392,7 @@ class PersonDetector:
             crop=crop,
             bbox_height_px=bbox_height_px,
             bbox_height_ratio=bbox_height_ratio,
+            mask_crop=mask_crop,
         )
 
 
