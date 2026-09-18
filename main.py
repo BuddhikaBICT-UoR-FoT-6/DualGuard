@@ -30,6 +30,9 @@ from modules.gallery_updater import GalleryUpdater
 from modules.sbca import SequentialBiometricConfidenceAccumulator
 from modules.sss_trajectory import SSSTrajectoryAnomalyDetector
 from modules.night_vision import NightVisionEnhancer
+from modules.occlusion_detector import OcclusionDetector
+from modules.liveness_detector import LivenessDetector
+from modules.angle_estimator import AngleEstimator
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -206,6 +209,14 @@ def main():
     sbca_engine     = SequentialBiometricConfidenceAccumulator(config)
     traj_detector   = SSSTrajectoryAnomalyDetector(config)
     night_vision    = NightVisionEnhancer.from_config(config)
+    
+    occ_cfg = config.get("occlusion", {})
+    occlusion_detector = OcclusionDetector(
+        max_aspect_ratio=occ_cfg.get("max_aspect_ratio", 0.65),
+        min_solidity=occ_cfg.get("min_solidity", 0.45)
+    )
+    liveness_detector = LivenessDetector(variance_threshold=80.0)
+    angle_estimator = AngleEstimator()
 
     # ── 2. One-time model warm-up ────────────────────────────────────────────
     module_status = warmup_models(face_rec, sr_enhancer)
@@ -236,6 +247,7 @@ def main():
 
     # ── 5. Runtime state ─────────────────────────────────────────────────────
     track_silhouettes = defaultdict(list)
+    track_centroids   = defaultdict(list)
     cached_rec        = {}
     alert_log         = deque(maxlen=20)
     track_rows        = []
@@ -313,9 +325,25 @@ def main():
                 bin_silh = bg_subtractor.extract(frame, bbox=[x1, y1, x2, y2])
                 if bin_silh is None:
                     bin_silh = np.zeros((y2 - y1, x2 - x1), dtype=np.uint8)
-                track_silhouettes[det.track_id].append(bin_silh)
-                if len(track_silhouettes[det.track_id]) > max_frames_gait:
-                    track_silhouettes[det.track_id].pop(0)
+                
+                # Silhouette Disentanglement: If YOLO returned a pixel-perfect mask,
+                # use it to filter the MOG2 mask (removes overlapping people/objects)
+                if getattr(det, 'mask_crop', None) is not None and det.mask_crop.shape == bin_silh.shape:
+                    bin_silh = cv2.bitwise_and(bin_silh, det.mask_crop)
+                
+                # Track Centroids for Angle Estimator (bottom-center)
+                cx, cy = (x1 + x2) // 2, y2
+                track_centroids[det.track_id].append((cx, cy))
+                if len(track_centroids[det.track_id]) > 30:
+                    track_centroids[det.track_id].pop(0)
+                
+                is_occluded = occlusion_detector.is_occluded([x1, y1, x2, y2], bin_silh)
+                if not is_occluded:
+                    track_silhouettes[det.track_id].append(bin_silh)
+                    if len(track_silhouettes[det.track_id]) > max_frames_gait:
+                        track_silhouettes[det.track_id].pop(0)
+                else:
+                    logger.debug(f"Track {det.track_id} occluded. Skipping silhouette.")
 
                 # Zone classification (FQS offset applied in night mode)
                 zone_info = zone_classifier.classify(
@@ -346,29 +374,38 @@ def main():
 
                 if not run_heavy_inference and det.track_id in cached_rec:
                     # Use cached scores
-                    face_scores, gait_scores, face_emb, reason_str = cached_rec[det.track_id]
+                    face_scores, gait_scores, face_emb, reason_str, is_spoof = cached_rec[det.track_id]
                 else:
                     # Face recognition (Zone 1 & 2)
+                    is_spoof = False
                     if zone in [1, 2]:
                         face_crop = zone_info.get("face_crop")
                         if face_crop is not None and face_crop.size > 0:
-                            crop_h, crop_w = face_crop.shape[:2]
-                            if fqs < sr_fqs_thresh and crop_h >= 16 and crop_w >= 16:
-                                try:
-                                    sr_crop = sr_enhancer.enhance(face_crop)
-                                    if sr_crop is not None:
-                                        face_crop = sr_crop
-                                        fqs, _ = zone_classifier.compute_fqs(face_crop)
-                                except Exception:
-                                    pass
-                            
-                            fr_res = face_rec.recognise(face_crop)
-                            if fr_res["identity"] != "unknown":
-                                face_scores[fr_res["identity"]] = fr_res["similarity"]
-                                reason_parts.append(f"Face: Match {fr_res['identity']} ({fr_res['similarity']:.2f})")
+                            if zone == 1:
+                                is_spoof = liveness_detector.is_spoof(face_crop)
+                                
+                            if is_spoof:
+                                reason_parts.append("Face: SPOOF DETECTED")
+                                alert_log.append("🚨 SPOOF ATTEMPT: Liveness check failed!")
+                                global_narrative.append(f"Track {det.track_id}: SPOOF DETECTED (Zone 1)")
                             else:
-                                reason_parts.append("Face: Unknown")
-                            face_emb = fr_res.get("embedding")
+                                crop_h, crop_w = face_crop.shape[:2]
+                                if fqs < sr_fqs_thresh and crop_h >= 16 and crop_w >= 16:
+                                    try:
+                                        sr_crop = sr_enhancer.enhance(face_crop)
+                                        if sr_crop is not None:
+                                            face_crop = sr_crop
+                                            fqs, _ = zone_classifier.compute_fqs(face_crop)
+                                    except Exception:
+                                        pass
+                                
+                                fr_res = face_rec.recognise(face_crop)
+                                if fr_res["identity"] != "unknown":
+                                    face_scores[fr_res["identity"]] = fr_res["similarity"]
+                                    reason_parts.append(f"Face: Match {fr_res['identity']} ({fr_res['similarity']:.2f})")
+                                else:
+                                    reason_parts.append("Face: Unknown")
+                                face_emb = fr_res.get("embedding")
                         else:
                             reason_parts.append("Face: No clear crop")
                     else:
@@ -391,7 +428,7 @@ def main():
                     
                     reason_str = " | ".join(reason_parts)
                     # Update cache
-                    cached_rec[det.track_id] = (face_scores, gait_scores, face_emb, reason_str)
+                    cached_rec[det.track_id] = (face_scores, gait_scores, face_emb, reason_str, is_spoof)
 
                 # CZIC fusion — dynamically weight face vs gait by zone quality
                 top_id, fused_score, all_fused, is_conflict = czic.fuse_scores(
@@ -399,6 +436,12 @@ def main():
 
                 if is_conflict:
                     alert_log.append(f"[~] T#{det.track_id} CZIC Conflict: Face≠Gait")
+
+                # Angle Estimator
+                angle_penalty = angle_estimator.compute_penalty(track_centroids[det.track_id])
+                if angle_penalty < 0.95:
+                    fused_score *= angle_penalty
+                    reason_str += f" | Angle Penalty (x{angle_penalty:.2f})"
 
                 # Trajectory anomaly detection
                 anomaly     = traj_detector.update(det.track_id, sss, fqs, zone, bin_silh)
@@ -495,12 +538,12 @@ def main():
                     (0, 220, 80)   if alert_status == "RESIDENT"  else
                     (30, 30, 230)  if alert_status == "STRANGER"  else
                     (0, 130, 255)  if has_anomaly                  else
-                    (200, 180, 60)
+                    (50, 50, 200) if is_occluded else ((0, 150, 255) if zone == 3 else (50, 200, 255) if zone == 2 else (0, 255, 100))
                 )
                 cv2.rectangle(frame, (x1, y1), (x2, y2), box_col, 2)
 
                 est_dist_m = 1.5 / max(det.bbox_height_px / frame_h, 0.01)
-                badge = f"Z{zone} (~{est_dist_m:.1f}m) {'NV' if night_active else ''}"
+                badge = f"Z{zone} (~{est_dist_m:.1f}m) {'NV' if night_active else ''} {'[OCC]' if is_occluded else ''}"
                 (tw, th), _ = cv2.getTextSize(badge, FONT, 0.4, 1)
                 bx, by = x1, max(y1 - 20, 0)
                 cv2.rectangle(frame, (bx, by), (bx + tw + 6, by + th + 6), box_col, -1)
@@ -544,6 +587,7 @@ def main():
                     "lambda":   lambda_val,
                     "status":   alert_status,
                     "anomaly":  has_anomaly,
+                    "occluded": is_occluded,
                     "reason":   reason_str
                 })
 
