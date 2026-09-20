@@ -4,7 +4,7 @@
 
 system:
   camera_index: 0
-  video_path: "Video samples/ngôi nhà hài hước tập 5 🤭🤭#trending #camera #cameraquaylen #imoucamera.mp4"
+  video_path: "D:/Datasets/Myown/vid1.mp4"
   output_dir: ./output
   log_level: INFO
   recognition_interval_frames: 10
@@ -40,7 +40,7 @@ zone_classifier:
 
 face_recognition:
   model: buffalo_l
-  similarity_threshold: 0.50
+  similarity_threshold: 0.65
   gallery_path: ./data/galleries/face_gallery.pkl
   min_face_px: 20
 

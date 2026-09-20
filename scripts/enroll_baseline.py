@@ -5,6 +5,7 @@ from pathlib import Path
 
 import sys
 import os
+import argparse
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from modules.person_detector import PersonDetector
@@ -16,8 +17,15 @@ from modules.gait_recogniser import GaitRecogniser
 logging.basicConfig(level=logging.INFO)
 
 def main():
-    video_path = r"Video samples\khóc đi,khi nào mệt thì nín 🤭🤭#trending #funny.mp4"
-    identity = "Resident_1"
+    parser = argparse.ArgumentParser(description="Enroll a new resident into DualGuard")
+    parser.add_argument("--video", type=str, required=True, help="Path to the enrollment video (e.g. D:/Datasets/Myown/enroll.mp4)")
+    parser.add_argument("--face_image", type=str, required=False, help="Optional: Path to a clear photo of the face if the video is too blurry (e.g. D:/Datasets/Myown/face.jpeg)")
+    parser.add_argument("--name", type=str, required=True, help="Name of the resident (e.g. John)")
+    args = parser.parse_args()
+
+    video_path = args.video
+    face_image_path = args.face_image
+    identity = args.name
 
     with open("config.yaml", "r") as f:
         config = yaml.safe_load(f)
@@ -83,12 +91,25 @@ def main():
     cap.release()
     print(f"\nExtraction complete. Best FQS: {best_fqs:.2f}, Collected {len(silhouettes)} silhouettes")
 
+    if face_image_path:
+        print(f"Loading face from provided image: {face_image_path}")
+        img = cv2.imread(face_image_path)
+        if img is not None:
+            emb = fr.get_embedding(img)
+            if emb is not None:
+                best_face_emb = emb
+                print("SUCCESS: Extracted face embedding from provided image!")
+            else:
+                print(f"ERROR: InsightFace could not detect a face in {face_image_path}")
+        else:
+            print(f"ERROR: Could not load image file {face_image_path}")
+
     if best_face_emb is not None:
         fr.register_face(identity, best_face_emb)
         fr.save_gallery()
         print(f"SUCCESS: Saved face gallery for {identity}")
     else:
-        print("ERROR: No suitable face found!")
+        print("ERROR: No suitable face found in video or provided image!")
 
     if len(silhouettes) >= gr.min_sequence_frames:
         gr.enroll(identity, [silhouettes])

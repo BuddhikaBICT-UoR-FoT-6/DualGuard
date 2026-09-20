@@ -206,7 +206,10 @@ class GaitGallery:
         self.pca.fit(X)
 
         # Re-project all enrolled entries
+        self.entries.clear()
         for person_id, geis in self.raw_geis.items():
+            if person_id == "__background__":
+                continue
             projected = self.pca.transform(np.array(geis))  # (k, n_components)
             mean_proj = projected.mean(axis=0)
             self.entries[person_id] = normalize(mean_proj.reshape(1, -1))[0]
@@ -219,12 +222,12 @@ class GaitGallery:
     # Enrollment
     # ------------------------------------------------------------------
 
-    def enroll(self, person_id: str, geis: List[np.ndarray]) -> None:
+    def enroll(self, person_id: str, geis: List[np.ndarray], is_background: bool = False) -> None:
         """
         Enrol a person into the gait gallery.
 
         Flattens and stores the GEI vectors, refits PCA across all enrolled
-        residents, and re-projects all entries.
+        residents (and background sets), and re-projects all valid entries.
 
         Parameters
         ----------
@@ -232,9 +235,14 @@ class GaitGallery:
             Unique identifier for this resident.
         geis : list of np.ndarray
             One or more GEI images (H, W) for this person.
+        is_background : bool
+            If true, the GEIs are stored for PCA fitting but not used for matching.
         """
         if not geis:
             raise ValueError(f"Cannot enroll '{person_id}': no GEI samples provided.")
+        
+        if is_background:
+            person_id = "__background__"
 
         flat_geis = [g.flatten() for g in geis]
 
@@ -441,7 +449,7 @@ class GaitRecogniser:
     # Enrollment
     # ------------------------------------------------------------------
 
-    def enroll(self, person_id: str, silhouette_sequences: List[List[np.ndarray]]) -> None:
+    def enroll(self, person_id: str, silhouette_sequences: List[List[np.ndarray]], is_background: bool = False) -> None:
         """
         Enrol a resident from one or more silhouette sequences.
 
@@ -454,6 +462,8 @@ class GaitRecogniser:
             Unique identifier for this resident (e.g., "resident_001").
         silhouette_sequences : list of list of np.ndarray
             One or more silhouette sequences, each meeting min_sequence_frames.
+        is_background : bool
+            If True, data is used to fit PCA but not added to the match gallery.
 
         Raises
         ------
@@ -479,7 +489,7 @@ class GaitRecogniser:
                 f"All sequences for '{person_id}' were too short to generate a GEI."
             )
 
-        self.gallery.enroll(person_id, geis)
+        self.gallery.enroll(person_id, geis, is_background=is_background)
         self._save_gallery()
 
     # ------------------------------------------------------------------
