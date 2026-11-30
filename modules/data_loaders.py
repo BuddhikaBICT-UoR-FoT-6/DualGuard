@@ -48,15 +48,22 @@ class GaitDataLoader:
     def __init__(self, data_dir="data/BUAA-Duke-Gait", split="query"):
         self.split_dir = Path(data_dir) / split
         self.identities = sorted([d.name for d in self.split_dir.iterdir() if d.is_dir()])
+        self._gei_cache = {}
         
     def get_tracklet_gei(self, identity_id, tracklet_idx=0):
         """Loads a tracklet for a given identity and returns its GEI."""
+        cache_key = (str(identity_id), int(tracklet_idx))
+        if cache_key in self._gei_cache:
+            return self._gei_cache[cache_key]
+
         identity_path = self.split_dir / str(identity_id)
         if not identity_path.exists():
+            self._gei_cache[cache_key] = None
             return None
         
         tracklets = sorted([d.name for d in identity_path.iterdir() if d.is_dir()])
         if not tracklets or tracklet_idx >= len(tracklets):
+            self._gei_cache[cache_key] = None
             return None
             
         tracklet_path = identity_path / tracklets[tracklet_idx]
@@ -69,9 +76,12 @@ class GaitDataLoader:
                 masks.append(img)
                 
         if not masks:
+            self._gei_cache[cache_key] = None
             return None
-            
-        return compute_gei(masks)
+
+        gei = compute_gei(masks)
+        self._gei_cache[cache_key] = gei
+        return gei
         
     def get_random_identity(self):
         if not self.identities:
@@ -112,3 +122,42 @@ class FaceDataLoader:
 
     def get_random_identity(self):
         return random.choice(self.identities)
+
+
+class EmpiricalScoreBank:
+    """
+    Serves similarity scores measured on real data (see
+    scripts/extract_empirical_scores.py) through the same interface as
+    FaceDataLoader, so the evaluation harness can swap simulated
+    distributions for measured ones.
+
+    Identity labels are placeholders: they only decide whether a genuine
+    (same label) or impostor (different label) score is drawn.
+    """
+
+    def __init__(self, scores_path="data/empirical_scores_test.npz", n_identities=130, rng=None):
+        with np.load(scores_path, allow_pickle=False) as data:
+            self.pools = {k: np.asarray(data[k], dtype=float) for k in data.files}
+        self.identities = [f"emp_{i:03d}" for i in range(n_identities)]
+        self.rng = rng or np.random.default_rng()
+
+    def pool(self, modality, genuine, distance=None):
+        key = "%s_%s" % ("resident" if genuine else "unknown", modality)
+        if distance and "%s_%s" % (key, distance) in self.pools:
+            key = "%s_%s" % (key, distance)
+        values = self.pools.get(key)
+        if values is None or values.size == 0:
+            raise KeyError("No empirical scores for %s" % key)
+        return values
+
+    def sample(self, modality, genuine, distance=None):
+        return float(self.rng.choice(self.pool(modality, genuine, distance)))
+
+    def get_face_similarity(self, identity1, identity2, distance="dist3"):
+        return self.sample("face", identity1 == identity2, distance)
+
+    def get_gait_similarity(self, identity1, identity2):
+        return self.sample("gait", identity1 == identity2)
+
+    def get_random_identity(self):
+        return self.identities[int(self.rng.integers(len(self.identities)))]
