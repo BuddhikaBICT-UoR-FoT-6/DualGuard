@@ -1,0 +1,42 @@
+{
+  "runs": [
+    {
+      "frames_timed": 230,
+      "mean_fps": 1.3343851668891002,
+      "median_fps": 2.2270943829363814,
+      "p5_fps": 0.6376286867789158,
+      "min_fps": 0.06095135074689433,
+      "mean_ms_per_frame": 749.408809999991,
+      "video": {
+        "frames": 240,
+        "source_fps": 24.0,
+        "width": 1280,
+        "height": 720
+      },
+      "machine": {
+        "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+        "python": "3.13.3",
+        "os": "Windows-11-10.0.26100-SP0"
+      }
+    },
+    {
+      "frames_timed": 137,
+      "mean_fps": 4.090240681256911,
+      "median_fps": 4.232327704305875,
+      "p5_fps": 2.95222200394776,
+      "min_fps": 1.076102159962567,
+      "mean_ms_per_frame": 244.48439051090386,
+      "video": {
+        "frames": 147,
+        "source_fps": 12.009803921568627,
+        "width": 848,
+        "height": 508
+      },
+      "machine": {
+        "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+        "python": "3.13.3",
+        "os": "Windows-11-10.0.26100-SP0"
+      }
+    }
+  ]
+}
