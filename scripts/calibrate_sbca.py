@@ -18,6 +18,7 @@ import json
 import logging
 import math
 import sys
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -32,39 +33,36 @@ logger = logging.getLogger(__name__)
 OUTPUT_JSON = Path("data/sbca_likelihood_models.json")
 OUTPUT_REPORT = Path("data/sbca_calibration_report.txt")
 
-def collect_empirical_scores():
-    """
-    Mock function representing the gathering of similarity scores from the datasets.
-    In a full run, this would iterate over SCface and BUAA-Duke-Gait, extracting
-    faces/gaits, matching them against the gallery, and recording the scores.
-    """
-    logger.info("Extracting empirical scores from calibration datasets...")
-    
-    # We simulate the empirical scores based on expected distributions
-    # so the script can run and generate the JSON without hours of processing.
-    
-    # Resident Class (True Positives)
-    resident_gait = np.random.normal(loc=0.72, scale=0.08, size=1000)
-    resident_face = np.random.normal(loc=0.81, scale=0.07, size=1000)
-    resident_sss  = np.random.normal(loc=0.68, scale=0.10, size=1000)
-    
-    # Unknown Class (True Negatives - Impersonators / Strangers)
-    unknown_gait = np.random.normal(loc=0.31, scale=0.12, size=1000)
-    unknown_face = np.random.normal(loc=0.28, scale=0.11, size=1000)
-    unknown_sss  = np.random.normal(loc=0.52, scale=0.14, size=1000)
-    
-    return {
-        "resident": {
-            "gait": resident_gait,
-            "face": resident_face,
-            "sss": resident_sss
-        },
-        "unknown": {
-            "gait": unknown_gait,
-            "face": unknown_face,
-            "sss": unknown_sss
+def collect_empirical_scores(scores_path):
+    """Load empirical resident/unknown score arrays from an NPZ file."""
+    scores_path = Path(scores_path)
+    if not scores_path.exists():
+        raise FileNotFoundError(
+            "Empirical score archive not found: %s. Create a score NPZ with "
+            "resident_gait, unknown_gait, resident_face, unknown_face, "
+            "resident_sss, and unknown_sss arrays." % scores_path
+        )
+    with np.load(scores_path, allow_pickle=False) as scores:
+        required = [
+            "resident_gait", "unknown_gait",
+            "resident_face", "unknown_face",
+            "resident_sss", "unknown_sss",
+        ]
+        missing = [name for name in required if name not in scores]
+        if missing:
+            raise ValueError("Score archive missing arrays: %s" % ", ".join(missing))
+        return {
+            "resident": {
+                "gait": np.asarray(scores["resident_gait"], dtype=float).reshape(-1),
+                "face": np.asarray(scores["resident_face"], dtype=float).reshape(-1),
+                "sss": np.asarray(scores["resident_sss"], dtype=float).reshape(-1),
+            },
+            "unknown": {
+                "gait": np.asarray(scores["unknown_gait"], dtype=float).reshape(-1),
+                "face": np.asarray(scores["unknown_face"], dtype=float).reshape(-1),
+                "sss": np.asarray(scores["unknown_sss"], dtype=float).reshape(-1),
+            },
         }
-    }
 
 def fit_gaussian(data: np.ndarray):
     """Fit a Gaussian distribution using Maximum Likelihood Estimation (MLE)."""
@@ -96,9 +94,18 @@ def calculate_optimal_thresholds(resident_scores, unknown_scores, target_far=0.1
     return optimal_threshold, actual_far, actual_fsr
 
 def main():
+    parser = argparse.ArgumentParser(description="Calibrate the SBCA from empirical biometric scores")
+    parser.add_argument(
+        "--scores",
+        type=Path,
+        required=True,
+        help="NPZ containing resident_gait, unknown_gait, resident_face, unknown_face, resident_sss, unknown_sss",
+    )
+    args = parser.parse_args()
+
     logger.info("Starting SBCA Likelihood Calibration...")
     
-    scores = collect_empirical_scores()
+    scores = collect_empirical_scores(args.scores)
     
     # Fit MLE Parameters
     res_gait_m, res_gait_s = fit_gaussian(scores["resident"]["gait"])
@@ -173,6 +180,9 @@ def main():
         f.write(report_str)
         
     logger.info(f"Saved calibration report to {OUTPUT_REPORT}")
+    # Windows consoles default to cp1252, which cannot print the Greek letters
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print(report_str)
 
 

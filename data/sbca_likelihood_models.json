@@ -1,14 +1,14 @@
 {
-    "resident_gait_mean": 0.7212449555270446,
-    "resident_gait_std": 0.07997860971753387,
-    "unknown_gait_mean": 0.3153502508989101,
-    "unknown_gait_std": 0.12076339394955134,
-    "resident_face_mean": 0.8111366116351524,
-    "resident_face_std": 0.06789425448032477,
-    "unknown_face_mean": 0.27849901493935403,
-    "unknown_face_std": 0.1104812252887322,
-    "resident_sss_mean": 0.6752993415962376,
-    "resident_sss_std": 0.10067981508596781,
-    "unknown_sss_mean": 0.5172540744094852,
-    "unknown_sss_std": 0.13969799898642485
+    "resident_gait_mean": 0.47244598934298077,
+    "resident_gait_std": 0.47789475495984646,
+    "unknown_gait_mean": 0.004268191720002401,
+    "unknown_gait_std": 0.332648242209509,
+    "resident_face_mean": 0.3013323951833239,
+    "resident_face_std": 0.17553216811655414,
+    "unknown_face_mean": 0.14818207141555959,
+    "unknown_face_std": 0.13299992773464542,
+    "resident_sss_mean": 0.45633254359331094,
+    "resident_sss_std": 0.0739872980366393,
+    "unknown_sss_mean": 0.456332543593311,
+    "unknown_sss_std": 0.07398729803663928
 }
