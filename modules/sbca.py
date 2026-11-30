@@ -57,6 +57,10 @@ class SequentialBiometricConfidenceAccumulator:
         self.target_far = sbca_config.get("target_far", 0.15)
         self.max_frames = sbca_config.get("max_frames", 150)
         self.min_frames = sbca_config.get("min_frames", 10)
+        # Zone-gated suppression: gait alone cannot clear a subject. Without it,
+        # a gait-matching impersonator is suppressed in Zone 3 before any face
+        # evidence (and therefore any evidence reversal) can be observed.
+        self.require_face_for_suppress = sbca_config.get("require_face_for_suppress", False)
         
         # Load weights
         weights = sbca_config.get("evidence_weights", {})
@@ -250,7 +254,8 @@ class SequentialBiometricConfidenceAccumulator:
                              f"current frame produces strong negative signal. "
                              f"Possible impersonation.")
                              
-            elif current_lambda >= eff_suppress_thresh:
+            elif current_lambda >= eff_suppress_thresh and (
+                    not self.require_face_for_suppress or len(state["face_history"]) > 0):
                 decision = "SUPPRESS"
                 reasoning = "Accumulated evidence confirms enrolled resident"
                 
