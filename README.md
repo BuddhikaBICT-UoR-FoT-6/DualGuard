@@ -48,3 +48,9 @@ python scripts/plot_roc_curves.py
 ```
 
 Check `config.yaml` to adjust thresholds for the background subtractor, zone classifier, and biometric correlators.
+
+## Technical Documentation
+
+See [DualGuard Technical and Scientific Reference](Docs/DUALGUARD_TECHNICAL_DOCUMENT.md)
+for the complete system architecture, algorithms, equations, module inventory,
+evaluation protocol, dataset status, limitations, and reproducibility procedure.
