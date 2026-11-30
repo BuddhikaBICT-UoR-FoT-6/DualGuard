@@ -91,6 +91,7 @@ sbca:
   target_far: 0.15             # β — max false alert rate
   min_frames: 10               # minimum frames before decision
   max_frames: 150              # force decision after this many frames
+  require_face_for_suppress: true  # gait alone may alert but never suppress
   calibration_path: ./data/sbca_likelihood_models.json
   evidence_weights:
     gait_similarity: 0.35
