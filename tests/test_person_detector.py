@@ -92,6 +92,9 @@ def make_mock_result(boxes_list):
     mock_boxes.__iter__ = MagicMock(side_effect=lambda: iter(boxes_list))
     mock_boxes.__len__ = MagicMock(return_value=len(boxes_list))
     mock_result.boxes = mock_boxes
+    # Box-only result: without this, MagicMock fabricates a `masks` attribute
+    # and the segmentation path tries to resize a mock instead of an array.
+    mock_result.masks = None
     return mock_result
 
 
