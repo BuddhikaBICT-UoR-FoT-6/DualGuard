@@ -552,6 +552,52 @@ Each condition removes or adds a subsystem:
 - C6 tests fusion plus accumulation.
 - C7 tests trajectory defense and evidence reversal.
 
+### 22.5 Measured Results
+
+Thresholds are fixed on the calibration half of an md5 identity split for a
+target FSR of 0.05 and applied once to the test half. Face scores are
+InsightFace ArcFace (`w600k_r50`) cosine similarities; gait scores are PCA-GEI
+cosine similarities. Source files: `data/benchmark_summary.json`
+(`scripts/run_benchmarks.py`), `output/ablation_results.json`
+(`scripts/evaluate.py --seed 42 --pairs 100`) and
+`data/throughput_summary.json` (`scripts/benchmark_throughput.py`).
+
+| Benchmark and condition | Rank-1 | AUC | FAR | FSR |
+|---|---|---|---|---|
+| SCface visible, 1.0 m | 1.000 | 1.000 | 0.000 | 0.048 |
+| SCface visible, 2.6 m | 0.997 | 1.000 | 0.000 | 0.050 |
+| SCface visible, 4.2 m | 0.831 | 0.974 | 0.083 | 0.047 |
+| SCface visible, 2.6 m, Real-ESRGAN | 0.974 | 0.999 | 0.008 | 0.043 |
+| SCface visible, 4.2 m, Real-ESRGAN | 0.505 | 0.943 | 0.233 | 0.043 |
+| SCface infrared, 1.0 / 2.6 / 4.2 m | 0.977 / 0.808 / 0.269 | 0.999 / 0.986 / 0.797 | 0.007 / 0.076 / 0.556 | 0.043 / 0.047 / 0.039 |
+| QMUL-SurvFace verification, faces ≥ 24 px (C1) | – | 0.760 | 0.673 | 0.074 |
+| QMUL-SurvFace verification, faces 16–24 px (C2) | – | 0.766 | 0.753 | 0.030 |
+| QMUL-SurvFace open-set, 300 gallery ids | 0.168 | 0.567 | 0.913 | 0.054 |
+| CASIA-A, 3 views | 0.908 | 0.979 | 0.381 | 0.016 |
+| CASIA-B normal / bag / coat | 0.963 / 0.569 / 0.128 | 0.978 / 0.780 / 0.668 | 0.084 / 0.594 / 0.837 | 0.065 / 0.085 / 0.059 |
+| CASIA-C (IR, night) normal / fast / slow / bag | 0.997 / 0.889 / 0.879 / 0.408 | 1.000 / 0.993 / 0.997 / 0.927 | 0.000 / 0.043 / 0.012 / 0.401 | 0.042 / 0.047 / 0.041 / 0.047 |
+| BUAA-Duke-Gait (C3) | – | 0.764 | 0.554 | 0.051 |
+
+| Ablation | FAR [95% CI] | FSR [95% CI] | Median frames | Notes |
+|---|---|---|---|---|
+| C4 CZIC fusion | 0.536 [0.49, 0.58] | 0.052 [0.01, 0.09] | – | |
+| C5 SBCA, gait only | 0.376 [0.35, 0.40] | 0.608 [0.54, 0.68] | 35 | forced-decision rate 0.642 |
+| C6 CZIC + SBCA | 0.364 [0.28, 0.45] | 0.548 [0.50, 0.59] | 16 | forced-decision rate 0.014 |
+| C7 full system | 0.416 [0.36, 0.47] | 0.000 [0.00, 0.00] | 16 | evasion detection 1.00 (synthetic trajectories) |
+
+In C5–C7 the impostor is an impersonator whose gait matches a resident, so FSR
+is the impersonator suppression rate. C7's zero FSR is an artefact: every
+impersonator follows the synthetic evasive trajectory.
+
+Throughput (Intel Core i5-10210U, 15.8 GB, Windows 11, CPU only): mean
+4.1 fps on an 848 × 508 clip and 1.3 fps on a 1280 × 720 clip (5th percentile
+3.0 and 0.6 fps), against the 15 fps target.
+
+Reading: face recognition is reliable down to the SCface 4.2 m face size but
+not at surveillance face sizes; Real-ESRGAN harms identity; gait works for
+normal walking by day and at night but not with coats; SBCA lowers resident
+FAR but cannot stop gait-matched impersonators while face evidence is weak.
+
 ## 23. Dataset Status
 
 ### 23.1 Gait Data
@@ -567,9 +613,17 @@ The data loader verified one GEI shape of \(128\times88\) and identified 699 loc
 
 ### 23.2 Face Data
 
-The repository includes QMUL-SurvFace and Hugging Face cache locations. The current `FaceDataLoader` contains a simulated 130-identity face-distance model, not direct extraction from a real enrolled gallery.
+Face results come from real InsightFace ArcFace embeddings of QMUL-SurvFace
+(verification pairs and the open-set gallery/mated/unmated protocol) and SCface
+(Hugging Face mirror `34data/scface_dataset`). The mirror's file names are
+anonymised; subject, camera and distance are recovered from its fixed order
+(blocks of 22 images per subject, mugshots 7021–7150 in the same order, crop
+heights 224/144/100 px for 1.0/2.6/4.2 m), and the near-perfect 1.0 m rank-1
+accuracy confirms the recovered labels.
 
-This means face ablation scores should not be presented as measured SCface or InsightFace accuracy until real embeddings are produced and scored.
+The simulated 130-identity face-distance model in `FaceDataLoader` is kept only
+for `scripts/evaluate.py --source simulated` regression runs and is not used for
+any reported result.
 
 ### 23.3 Calibration Data
 
@@ -612,8 +666,19 @@ python scripts/plot_lambda_trajectories.py
 ### 24.5 Calibrate from Real Scores
 
 ```bash
+python scripts/extract_empirical_scores.py
 python scripts/calibrate_sbca.py --scores data/empirical_scores.npz
 ```
+
+### 24.6 Run the Benchmarks
+
+```bash
+python scripts/run_benchmarks.py                       # all stages, several hours on a CPU
+python scripts/run_benchmarks.py --only casia_c scface # selected stages
+python scripts/benchmark_throughput.py --video path/to/clip.mp4
+```
+
+Embeddings and GEIs are cached in `data/score_cache/`, so reruns are fast.
 
 ## 25. Configuration Strategy
 
@@ -635,8 +700,8 @@ Scientific experiments should record the full configuration and random seed with
 
 ## 26. Scientific Limitations
 
-1. The face loader remains partially synthetic.
-2. Gait-only scoring should be validated with real gallery/query partitions.
+1. Walk-up conditions (C5–C7) use measured scores but synthetic SSS/FQS trajectories; no real far-to-near walk-up recordings were evaluated.
+2. Gait accuracy collapses with clothing change (CASIA-B coat rank-1 0.128) and degrades with carried bags.
 3. Simulated trajectories are useful for algorithm testing but do not replace real CCTV walk-up sequences.
 4. Liveness detection using Laplacian variance is vulnerable to replay attacks and low-quality real faces.
 5. Open-set recognition is sensitive to dataset shift.
@@ -647,7 +712,9 @@ Scientific experiments should record the full configuration and random seed with
 10. Camera distance labels are not physical measurements unless calibrated.
 11. Multi-person and tailgating scenes require robust crop disentanglement.
 12. Real-world alert rates require time-based rather than pair-based evaluation.
-13. ROC curves derived from aggregate scalar points cannot prove calibration quality.
+13. Real-ESRGAN super-resolution lowers ArcFace accuracy; a face-specific identity-preserving model is needed.
+14. Throughput is 1.3–4.1 fps on a laptop CPU, well below the 15 fps target; per-stage timing has not been profiled.
+15. Zone classification accuracy has not been measured on independent data with true distances.
 
 ## 27. Recommended Evaluation Protocol
 
@@ -702,7 +769,7 @@ However, no composition of such modules provides absolute security.
 ## 30. Future Extensions
 
 - Replace heuristic liveness detection with a temporal anti-spoof model.
-- Use actual SCface embeddings instead of simulated face distributions.
+- Replace Real-ESRGAN with an identity-preserving face super-resolution model.
 - Add an evaluation-grade DUO dataset partition.
 - Add confidence calibration with isotonic or Platt scaling.
 - Include uncertainty-aware thresholds.
@@ -712,7 +779,7 @@ However, no composition of such modules provides absolute security.
 - Implement privacy-preserving gallery encryption.
 - Add a formal API and web dashboard.
 - Add time-based event logging and audit trail export.
-- Benchmark CPU, GPU, and latency.
+- Profile per-stage latency and benchmark on GPU and edge hardware.
 - Add demographic fairness and error-disparity reports.
 
 ## 31. Documented Implementation Modules
@@ -733,6 +800,9 @@ Primary implementation files:
 - [ablation evaluator](../scripts/evaluate.py)
 - [ROC/DET plots](../scripts/plot_roc_curves.py)
 - [SBCA calibrator](../scripts/calibrate_sbca.py)
+- [empirical score extractor](../scripts/extract_empirical_scores.py)
+- [benchmark runner](../scripts/run_benchmarks.py)
+- [throughput benchmark](../scripts/benchmark_throughput.py)
 
 ## 32. Conclusion
 
@@ -745,4 +815,4 @@ DualGuard is an adaptive multi-modal research pipeline rather than a single clas
 - trajectory anomaly detection,
 - liveness and occlusion defenses.
 
-The implementation is suitable for prototyping and academic ablation analysis. Before publication or deployment, however, simulated face evidence and synthetic trajectory components must be replaced or clearly separated from measured dataset results.
+The implementation is suitable for prototyping and academic ablation analysis. All reported recognition figures are now measured on public benchmarks with real embeddings (Section 22.5). The remaining synthetic component is the zone trajectory used in the walk-up conditions, which must be replaced by real walk-up recordings before claims about end-to-end behaviour are made.
