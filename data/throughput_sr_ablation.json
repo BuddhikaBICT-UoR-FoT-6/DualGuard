@@ -1,0 +1,84 @@
+{
+  "runs": [
+    {
+      "frames_timed": 137,
+      "mean_fps": 4.16316645409432,
+      "median_fps": 4.374403441980794,
+      "p5_fps": 2.686847518970963,
+      "min_fps": 1.156997369598038,
+      "mean_ms_per_frame": 240.20178175113253,
+      "super_resolution": false,
+      "video": {
+        "frames": 147,
+        "source_fps": 12.009803921568627,
+        "width": 848,
+        "height": 508
+      },
+      "machine": {
+        "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+        "python": "3.13.3",
+        "os": "Windows-11-10.0.26100-SP0"
+      }
+    },
+    {
+      "frames_timed": 137,
+      "mean_fps": 3.9884443993965943,
+      "median_fps": 4.291838125406443,
+      "p5_fps": 2.391817848610562,
+      "min_fps": 0.7468547705090668,
+      "mean_ms_per_frame": 250.7243175187019,
+      "super_resolution": true,
+      "video": {
+        "frames": 147,
+        "source_fps": 12.009803921568627,
+        "width": 848,
+        "height": 508
+      },
+      "machine": {
+        "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+        "python": "3.13.3",
+        "os": "Windows-11-10.0.26100-SP0"
+      }
+    },
+    {
+      "frames_timed": 230,
+      "mean_fps": 2.191644251284341,
+      "median_fps": 2.3613198929434294,
+      "p5_fps": 1.448074685367865,
+      "min_fps": 0.8041298177452748,
+      "mean_ms_per_frame": 456.2784308694182,
+      "super_resolution": false,
+      "video": {
+        "frames": 240,
+        "source_fps": 24.0,
+        "width": 1280,
+        "height": 720
+      },
+      "machine": {
+        "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+        "python": "3.13.3",
+        "os": "Windows-11-10.0.26100-SP0"
+      }
+    },
+    {
+      "frames_timed": 230,
+      "mean_fps": 1.4268554310794197,
+      "median_fps": 2.329378568452947,
+      "p5_fps": 0.6211681396466147,
+      "min_fps": 0.06672631331815376,
+      "mean_ms_per_frame": 700.8418499998262,
+      "super_resolution": true,
+      "video": {
+        "frames": 240,
+        "source_fps": 24.0,
+        "width": 1280,
+        "height": 720
+      },
+      "machine": {
+        "processor": "Intel64 Family 6 Model 142 Stepping 12, GenuineIntel",
+        "python": "3.13.3",
+        "os": "Windows-11-10.0.26100-SP0"
+      }
+    }
+  ]
+}
