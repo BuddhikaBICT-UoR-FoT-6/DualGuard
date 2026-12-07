@@ -591,7 +591,10 @@ impersonator follows the synthetic evasive trajectory.
 
 Throughput (Intel Core i5-10210U, 15.8 GB, Windows 11, CPU only): mean
 4.1 fps on an 848 × 508 clip and 1.3 fps on a 1280 × 720 clip (5th percentile
-3.0 and 0.6 fps), against the 15 fps target.
+3.0 and 0.6 fps), against the 15 fps target. With super-resolution disabled
+(`--no-sr`, `data/throughput_sr_ablation.json`) the means are 4.2 and 2.2 fps
+and the slowest frame on the 720p clip falls from 15.0 s to 1.2 s; the median
+barely changes, so Real-ESRGAN causes the stalls but not the overall shortfall.
 
 Reading: face recognition is reliable down to the SCface 4.2 m face size but
 not at surveillance face sizes; Real-ESRGAN harms identity; gait works for
@@ -675,7 +678,7 @@ python scripts/calibrate_sbca.py --scores data/empirical_scores.npz
 ```bash
 python scripts/run_benchmarks.py                       # all stages, several hours on a CPU
 python scripts/run_benchmarks.py --only casia_c scface # selected stages
-python scripts/benchmark_throughput.py --video path/to/clip.mp4
+python scripts/benchmark_throughput.py --video path/to/clip.mp4 [--no-sr]
 ```
 
 Embeddings and GEIs are cached in `data/score_cache/`, so reruns are fast.

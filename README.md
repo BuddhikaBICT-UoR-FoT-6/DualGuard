@@ -51,7 +51,7 @@ python scripts/run_benchmarks.py
 python scripts/run_benchmarks.py --only scface --no-sr   # one stage, skip super-resolution
 
 # Measure end-to-end frames per second on a clip
-python scripts/benchmark_throughput.py --video path/to/clip.mp4
+python scripts/benchmark_throughput.py --video path/to/clip.mp4 [--no-sr]
 ```
 
 Check `config.yaml` to adjust thresholds for the background subtractor, zone classifier, and biometric correlators.
@@ -94,6 +94,9 @@ trajectory rules always fire; read C6 for normal-walking impersonators.
 
 Throughput on an Intel Core i5-10210U laptop (CPU only): 4.1 fps on an
 848 × 508 clip and 1.3 fps on a 1280 × 720 clip, against a 15 fps target.
+With super-resolution disabled (`--no-sr`) the figures are 4.2 and 2.2 fps and the
+worst single frame drops from 15 s to 1.2 s, so Real-ESRGAN causes the stalls
+but the other stages still keep the pipeline below real time.
 
 Known weaknesses shown by these runs: Real-ESRGAN lowers ArcFace accuracy,
 gait fails for subjects in coats, surveillance-size faces are too weak to stop
