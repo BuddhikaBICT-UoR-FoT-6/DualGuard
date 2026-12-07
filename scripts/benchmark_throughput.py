@@ -11,7 +11,7 @@ end-to-end. The first --warmup frames are excluded while the background model
 and tracker settle.
 
 Usage:
-    python scripts/benchmark_throughput.py --video path/to/clip.mp4
+    python scripts/benchmark_throughput.py --video path/to/clip.mp4 [--no-sr]
 """
 import argparse
 import json
@@ -33,7 +33,7 @@ class _EndOfVideo(Exception):
     pass
 
 
-def run(video, warmup):
+def run(video, warmup, use_sr=True):
     stamps = []
     real_capture = cv2.VideoCapture
 
@@ -55,6 +55,9 @@ def run(video, warmup):
     config = pipeline.load_config()
     config.setdefault("system", {})["video_path"] = str(video)
     config["system"]["output_dir"] = str(tmp)
+    if not use_sr:
+        # FQS is never below 0, so Real-ESRGAN is never applied.
+        config.setdefault("super_resolution", {})["apply_below_fqs"] = 0.0
 
     pipeline.load_config = lambda: config
     pipeline.cv2.VideoCapture = TimedCapture
@@ -85,6 +88,7 @@ def main():
     ap = argparse.ArgumentParser(description="Measure end-to-end DualGuard throughput")
     ap.add_argument("--video", type=Path, required=True)
     ap.add_argument("--warmup", type=int, default=10)
+    ap.add_argument("--no-sr", action="store_true", help="Disable Real-ESRGAN face super-resolution")
     ap.add_argument("--output", type=Path, default=Path("data/throughput_summary.json"))
     args = ap.parse_args()
 
@@ -93,7 +97,8 @@ def main():
             "width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))}
     cap.release()
 
-    res = run(args.video, args.warmup)
+    res = run(args.video, args.warmup, use_sr=not args.no_sr)
+    res["super_resolution"] = not args.no_sr
     res["video"] = meta  # resolution and length only; the file name is not recorded
     res["machine"] = {"processor": platform.processor(), "python": platform.python_version(),
                       "os": platform.platform()}

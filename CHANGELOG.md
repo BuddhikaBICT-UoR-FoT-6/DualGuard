@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Throughput SR switch:** `benchmark_throughput.py --no-sr` times the pipeline without Real-ESRGAN; results in `data/throughput_sr_ablation.json` (2.2 vs 1.4 fps on a 720p clip, worst frame 1.2 s vs 15 s).
 - **Benchmark Runner:** `scripts/run_benchmarks.py` scores CASIA-A/B/C gait (NM/BG/CL and normal/fast/slow/bag probes), SCface visible and infrared faces at 1.0/2.6/4.2 m (with and without Real-ESRGAN), and the QMUL-SurvFace open-set protocol, using one md5 identity split and calibration-fixed thresholds. Results go to `data/benchmark_summary.json`; embeddings and GEIs are cached in `data/score_cache/`.
 - **Throughput Benchmark:** `scripts/benchmark_throughput.py` times the full `main.py` pipeline per frame with the display off, deletes its output video, and records fps statistics without the clip name (`data/throughput_summary.json`).
 - **Measured Results:** README and technical reference now report the benchmark, ablation and throughput figures, including the negative findings (Real-ESRGAN lowers ArcFace accuracy; gait fails with coats; 1.3–4.1 fps on a laptop CPU).
